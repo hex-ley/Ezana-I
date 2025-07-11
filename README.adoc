@@ -1,0 +1,45 @@
+= Ezana-I
+:source-highlighter: rouge
+
+Ezana-I is a translator and runtime that allows running Programs 
+written in the https://www.nand2tetris.org/[NAND2Tetris] VM 
+language on the https://www.codycomputer.org[Cody Computer].
+
+== Requirements
+
+Following tools must be installed to build and run the Translator:
+
+- `Swift` 6.1 or later
+- `64tass` (65\(C)02 Assembler)
+- `make`
+
+The Translator has been tested on:
+
+- macOS
+- Pop!_OS (Ubuntu-based Linux)
+
+== Usage
+
+Run the Script using one of the following options:
+
+[source, bash]
+----
+./Ezana.sh cleanup
+./Ezana.sh translate path/to/vmcode
+----
+
+The option *cleanup* deletes all automatically generated files.
+
+The option *translate* invokes all necessary tools to generate a ROM 
+wich the Cody Computer can run. You must supply a path to a folder 
+containing the VM files you want to translate. If any step of the 
+translation process fails, the script notifies and redirects you to 
+the log file containing information about the issue. The `ROM.bin`
+will be located in this folder. 
+
+
+== Links
+
+- https://www.nand2tetris.org/
+- https://www.codycomputer.org/
+
