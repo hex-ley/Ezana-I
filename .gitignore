@@ -1,0 +1,7 @@
+.DS_Store
+temporary/
+vmcode/
+translator/.build/
+.swift-version
+translator/Package.resolved
+ROM.bin
