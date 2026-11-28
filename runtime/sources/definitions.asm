@@ -66,35 +66,4 @@ powers_of_two   .BYTE 1, 2, 4, 8, 16, 32, 64, 128
 revpow_of_two   .BYTE 128, 64, 32, 16, 8, 4, 2, 1
 pixelmask_inc   .BYTE 0, 255, 1, 255, 2,  3, 255,   4
 
-kb_scan         ; Key scan code mappings without any modifiers
-                .BYTE 'q', 'e', 't', 'u', 'o'   ;
-                ;      a
-                .BYTE  97, 'd', 'g', 'j', 'l'   ;
-                .BYTE $00, 'x', 'v', 'n', $00   ;
-                .BYTE 'z', 'c', 'b', 'm', 128   ;
-                ;      s
-                .BYTE 115, 'f', 'h', 'k', ' '   ;
-                .BYTE 'w', 'r', 'y', 'i', 'p'   ;
-                .BYTE $00, $00                  ;
-
-                ; Key scan code mappings with META modifier
-                .BYTE '!', '#', '%', '&', '('   ;
-                .BYTE '@', '-', ':', $27, ']'   ;
-                .BYTE $00, '<', ',', '?', $00   ;
-                .BYTE '\', '>', '.', '/', $08   ;
-                .BYTE '=', '+', ';', '[', ' '   ;
-                .BYTE '"', '$', '^', '*', ')'   ;
-                .BYTE $00, $00                  ;
-
-                ; Key scan code mappings with CODY modifier
-                .BYTE '1', '3', '5', '7', '9'   ;
-                ;      a
-                .BYTE  97, 'd', 'g', 'j', 'l'   ;
-                .BYTE $00, 'x', 'v', 'n', $1B   ;
-                .BYTE 'z', 'c', 'b', 'm', $18   ;
-                ;      s
-                .BYTE 115, 'f', 'h', 'k', ' '   ;
-                .BYTE '2', '4', '6', '8', '0'   ;
-                .BYTE $00, $00                  ;
-
                 .ENDPROC

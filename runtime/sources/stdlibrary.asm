@@ -620,9 +620,36 @@ _NEXT           DEX
 KEYTOCHR        PHX
                 DEC A
                 TAX
-                LDA LUT.kb_scan,X
+                LDA kb_scan,X
                 PLX
                 RTS
+
+kb_scan         ; no modifier
+                .BYTE 'Q', 'E', 'T', 'U', 'O'
+                .BYTE 'A', 'D', 'G', 'J', 'L'
+                .BYTE $00, 'X', 'V', 'N', $00
+                .BYTE 'Z', 'C', 'B', 'M', 128   ; ARROW = Enter
+                .BYTE 'S', 'F', 'H', 'K', ' '
+                .BYTE 'W', 'R', 'Y', 'I', 'P'
+                .BYTE $00, $00
+
+                ; META
+                .BYTE '!', '#', '%', '&', '('
+                .BYTE '@', '-', ':', $27, ']'
+                .BYTE $00, '<', ',', '?', $00
+                .BYTE '\', '>', '.', '/', 129  ; META+ARROW = Backspace
+                .BYTE '=', '+', ';', '[', ' '
+                .BYTE '"', '$', '^', '*', ')'
+                .BYTE $00, $00
+
+                ; CODY
+                .BYTE '1', '3', '5', '7', '9'
+                .BYTE 'A', 'D', 'G', 'J', 'L'
+                .BYTE $00, 'X', 'V', 'N', $00
+                .BYTE 'Z', 'C', 'B', 'M', $00
+                .BYTE 'S', 'F', 'H', 'K', ' '
+                .BYTE '2', '4', '6', '8', '0'
+                .BYTE $00, $00
 
                 .ENDPROC
 ;; ----- class: Keyboard
