@@ -115,7 +115,7 @@ _negative       JSR ISOMER.START_EXECUTION  ;
 ; MARK:         Math.divide
 ;-------------- (Int16 x, Int16 y) -> Int16
 divide
-                ;-- check if 
+                ;-- check if
                 ;   dividing by 0
                 #PHARG 1                    ;
                 #PHBYT 0                    ;
@@ -193,7 +193,7 @@ sqrt                                        ;
                 #PHBYT 0                    ;
                 #WDLET                      ;
                 #IGOTO error4               ;
-                
+
                 ;-- initializing
                 ;   local variables
                 #PHBYT 0                    ; LCL[0]:  y
@@ -263,7 +263,7 @@ error4                                      ;
 ;;---- Memory
 stdlib_Memory   .PROC
 
-STATIC          
+STATIC
 free_list       .WORD $1000
 
 ; MARK:         Memory.alloc
@@ -375,7 +375,7 @@ _proceed                                    ;
                 #MATH_LSH 3                 ; M1 = M1<<3 (= M1 mul8) (! may overflow into high byte)
                 #LOAD_IMM VRAM, M2          ; M2 = VRAM
                 #MATH_ADD                   ; M1 = M1 + M2
-                                            ; ---> M1 =   Cody Col * 8 
+                                            ; ---> M1 =   Cody Col * 8
                                             ;           + VRAM Base Addr
                 ;; -------------------------;
                 LDA C_ROW                   ; A  = C_ROW
@@ -397,21 +397,21 @@ _proceed                                    ;
                 STA M2_H                    ; M2 = A    (loaded into high byte)
                 STZ M2_L                    ;           (=> LLS by 8, mul256)
                 #MATH_ADD                   ; M1 = M1 + M2
-                                            ; ---> M1 =   ( Cody Col * 8 
+                                            ; ---> M1 =   ( Cody Col * 8
                                             ;             + VRAM Base Addr
                                             ;             + Cody Row % 8   )
                                             ;           + (Cody Row/8)*256
                 ;; -------------------------;
                 #COPY_REG M1, M2            ; M2 = M1
                 TXA                         ; A  = X
-                STA M1_L                    ; 
+                STA M1_L                    ;
                 STZ M1_H                    ; M1 = A
                 #MATH_LSH 6                 ; M1 = M1<<6 (= M1 mul64)
                 #MATH_ADD                   ; M1 = M1 + M2
                                             ; ---> M1 =   (Cody Row/8)*64
-                                            ;           + ( Cody Col * 8 
+                                            ;           + ( Cody Col * 8
                                             ;             + VRAM Base Addr
-                                            ;             + Cody Row % 8   
+                                            ;             + Cody Row % 8
                                             ;             + (Cody Row/8)*256 )
                 #COPY_REG M1, C_POS         ; Cody Pos = M1
                 RTS
@@ -419,9 +419,9 @@ _proceed                                    ;
 
 ; MARK:         Memory.poke
 ;-------------- (Int16* address, Int16 value)
-poke            
+poke
                 #VMEXT
-                
+
                 JSR calc_codyrowcol
 
                 ;; --- masking and reversing the Hack Pixels
@@ -445,9 +445,9 @@ _checkHighB     LDA looper_h                ;
                 BEQ _continue               ;
                 BIT hpixel_h                ;
                 BEQ _moveWriter             ;
-                
+
 _writePixel     LDA cpixel_l                ; if Filter Bit + Hack Pixel are set:
-                ORA writer_l                ; 
+                ORA writer_l                ;
                 STA cpixel_l                ; poke the Writer Pixel into the Cody Pixels Vector
                 LDA cpixel_h                ;
                 ORA writer_h                ;
@@ -595,12 +595,12 @@ _COL            INY
                 BRA _NEXT
 _CODY           CPY #KEY_CODY
                 BNE _NORM
-                PHA       
+                PHA
                 LDA KEYMODS
                 ORA #$40
                 STA KEYMODS
                 PLA
-                BRA _NEXT 
+                BRA _NEXT
 _NORM           PHA
                 TYA
                 STA KEYCODE
@@ -661,7 +661,7 @@ kb_scan         ; no modifier
 ;;---- Screen
 stdlib_Screen   .PROC
 
-STATIC          
+STATIC
 COLOR           .WORD $FFFF             ; xFFFF = black / x0000 = white
 
 ; MARK:         Screen.setColor
@@ -718,10 +718,10 @@ drawPixel
                 ;-- processing y
                 ;   coord first
                 LDA M1_H                ; A = high byte of y
-                BNE _discard            ; if high byte != 0: 
+                BNE _discard            ; if high byte != 0:
                                         ; y not in 0..<256
                                         ; --> discard pixel
-                
+
                 LDA M1_L
                 STA HROW
 
@@ -749,7 +749,7 @@ _skip0          AND #3                  ;
                 BNE _discard            ; 1 to 7 is set:
                                         ; x not in 0..<512
                                         ; --> discard pixel
-                
+
                 LDA M4_L                ; A = low byte of x
                 AND #7                  ; A = x mod 8
                 TAX                     ; X = A
@@ -762,7 +762,7 @@ _skip0          AND #3                  ;
                 #COPY_REG M1, M2        ; M2 = M1
                 #MATH_LSH 2             ; M1 = M1 * 2
                 #MATH_ADD               ; M1 = M1 + M2
-                                        ; => M1 = (x/8)*4 + (x/8)  
+                                        ; => M1 = (x/8)*4 + (x/8)
                                         ;       = (x/8)*5
 
 
@@ -777,12 +777,12 @@ _skip1          BRA _skip2
 
 
 _discard        JMP _done
-                
+
 _skip2
                 LDA M1_L
                 AND #7
                 STA XBIT
-                
+
                 #COPY_REG M1, M4
                 #LOAD_IMM 320, M2
 
@@ -818,15 +818,15 @@ _skip3                                  ;
                 #LOAD_IMM $A000, M2
                 JSR ADDITION
 
-                
+
                 LDX XBIT
                 LDA LUT.revpow_of_two,X
 
-                
+
 
                 LDY STATIC
                 BEQ _white
-_black          
+_black
                 ORA (M1)
                 STA (M1)
                 BRA _done
@@ -901,7 +901,7 @@ _continue       JSR ISOMER.START_EXECUTION
 
 
 ; MARK:         Screen.drawLine
-;-------------- (UInt16 x, UInt16 y)       
+;-------------- (UInt16 x, UInt16 y)
 drawLine
                 #PHBYT 0
                 #PHBYT 0
@@ -1120,19 +1120,19 @@ WHILE_END2
 drawRectangle
                 #PHARG 0
                 #PHARG 2
-                #WDGRT 
+                #WDGRT
                 #PHARG 1
                 #PHARG 3
                 #WDGRT
                 #PHARG 0
                 #PHBYT 0
-                #WDLET 
+                #WDLET
                 #PHARG 2
                 #PHWRD 511
                 #WDGRT
                 #PHARG 1
                 #PHBYT 0
-                #WDLET 
+                #WDLET
                 #PHARG 3
                 #PHBYT 255
                 #WDGRT
@@ -1156,7 +1156,7 @@ label4
 
                 #PHARG 1
                 #PHBYT 1
-                #WDADD 
+                #WDADD
                 #PLARG 1
                 #JGOTO label4
 label5
