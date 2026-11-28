@@ -550,14 +550,10 @@ keyPressed                                  ;
                 JSR KEYSCAN                 ;
                 JSR KEYDECODE               ;
                 LDA KEYCODE                 ;
+                BEQ _store                  ; no key (A = 0) -> return 0
                 JSR KEYTOCHR                ;
-                STA ISOMER.TMP              ;
+_store          STA ISOMER.TMP              ;
                 STZ ISOMER.TMP + 1          ;
-
-                INC $00
-                LDA $00
-                #DEBUG_VIDSTA 197, 2
-
                 JSR ISOMER.START_EXECUTION  ;
                 #PHTMP 0                    ;
                 #FNRET                      ;
