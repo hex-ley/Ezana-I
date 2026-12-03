@@ -700,145 +700,226 @@ _loop           LDA #0
                 #FNRET
 ;-------------- clearScreen
 
+
+
+
+
+
+
+
+
+
+
+
+
+;
+; maps hack pixel coordinates from hack
+; screen space (512x256) to cody screen
+; space (320x192). calculated using the
+; following formula:
+;
+; cody_x = (hack_x/8) * 5 + offset_x
+; cody_y = (hack_y/4) * 3 + offset_y
+;
+; the coordinates are saved inside the
+; 16bit variables X_COORD and Y_COORD.
+; the offsets are passed via the X and
+; Y register respectively. X has to be
+; in the range (0..<512) and Y in the
+; range (0..<256).
+;
+map_screenspace
+    LDA Y_COORD_L
+    LSR
+    LSR
+    STA Y_COORD_L
+
+    CLC
+    ADC Y_COORD_L
+    ADC Y_COORD_L
+    STA Y_COORD_L
+
+    TYA
+    CLC ; carry should never be set here
+    ADC Y_COORD_L
+    STA Y_COORD_L
+
+    LDA X_COORD_H
+    LSR
+    LDA X_COORD_L
+    ROR
+    LSR
+    LSR                     ; A = x / 8 (0..63)
+    STA X_COORD_L
+    ASL
+    ASL
+    CLC
+    ADC X_COORD_L           ; A = (x / 8) * 5 (low byte)
+    STA X_COORD_L
+
+    LDA #0
+    ROL A                   ; X_COORD_H = 1 if (x / 8) * 5 >= 256, else 0
+    STA X_COORD_H
+
+    TXA
+    CLC
+    ADC X_COORD_L
+    STA X_COORD_L
+    BCC _x_h_ok
+    INC X_COORD_H           ; handle carry from adding offset (max X = 319 = $013F)
+_x_h_ok
+    RTS
+
+
+
+discard_pixel
+    ; start VM interpreter,
+    ; and return 0 (void)
+    JSR ISOMER.START_EXECUTION
+    #PHBYT 0
+    #FNRET
+
+vert_mask       .BYTE 0, 1, 255, 2
+revpow_of_two   .BYTE 128, 64, 32, 16, 8, 4, 2, 1
+pixelmask_inc   .BYTE 0, 255, 1, 255, 2,  3, 255,   4
+
+
 ; MARK:         Screen.drawPixel
 ;-------------- (UInt16 x, UInt16 y)
-CROW            = GPR + 11
-HROW            = GPR + 12
-INCR            = GPR + 13
-YMOD            = GPR + 14
-XBIT            = GPR + 15
+X_COORD         = M4
+X_COORD_L       = M4_L
+X_COORD_H       = M4_H
+
+Y_COORD         = M1
+Y_COORD_L       = M1_L
+Y_COORD_H       = M1_H
 
 drawPixel
-                #PHARG 0
-                #PLLM4
-                #PHARG 1
-                #PLLM1
-                #VMEXT
+                #PHARG 0                ; TODO: rethink ZP register
+                #PLLM4                  ;       mappings / overlap.
+                #PHARG 1                ;
+                #PLLM1                  ; TODO: dont use VM commands;
+                #VMEXT                  ;       directly load coords
+                                        ;       by inspecting ARG ptr.
+                                        ;       every cycle matters!
 
-                ;-- processing y
-                ;   coord first
-                LDA M1_H                ; A = high byte of y
-                BNE _discard            ; if high byte != 0:
-                                        ; y not in 0..<256
-                                        ; --> discard pixel
+                LDA X_COORD_H           ; check if pixel coordinates are
+                BIT #%11111110          ; within bounds, otherwise return
+                BNE discard_pixel       ;
+                LDA Y_COORD_H           ;   X < 512
+                BNE discard_pixel       ;   Y < 256
 
-                LDA M1_L
-                STA HROW
+                LDA Y_COORD_L
+                AND #3
+                TAX
+                LDA vert_mask,X
+                BMI discard_pixel
+                TAY
 
-                CLC                     ;
-                ADC #2                  ;
-                STA M1_L                ;
-                BCC _skip0              ;
-                INC M1_H                ;
-_skip0          AND #3                  ;
-                BEQ _discard            ; if (y+2)%4 == 0:
-                                        ; --> discard pixel
+                LDA X_COORD_L
+                AND #7
+                TAX
+                LDA pixelmask_inc,X     ; if pixelmask[X] < 0:
+                BMI discard_pixel       ; ignore pixel, done
+                TAX
 
-                #MATH_RSH 2             ;
-                LDA HROW                ;
-                SEC                     ;
-                SBC M1_L                ;
-                STA CROW                ;
-
+                JSR map_screenspace
 
 
 
+                ; the final memory address of
+                ; a pixel is calculated using
+                ; the following formula:
+                ;
+                ;   0xA000 + (Y/8)*320 + Y%8 + (X*8)/8
+                ;
+                ; which translates into
+                ; following instructions:
+                ;
+                ;     0xA000
+                ;   + (Y>>3) << 8
+                ;   + (Y>>3) << 6
+                ;   + Y & 7
+                ;   + X << 3
 
-                LDA M4_H                ; A = high byte of x
-                BIT #%11111110          ; if any bit from
-                BNE _discard            ; 1 to 7 is set:
-                                        ; x not in 0..<512
-                                        ; --> discard pixel
+                ; load Y_COORD, which at this point
+                ; is still <200
+                LDA Y_COORD_L
 
-                LDA M4_L                ; A = low byte of x
-                AND #7                  ; A = x mod 8
-                TAX                     ; X = A
-                LDA LUT.pixelmask_inc,X ; if pixelmask[X] < 0:
-                BMI _discard            ; ignore pixel, done
-                STA INCR                ; store incr[x&7]
+                TAY ; we need one copy of Y for Y%8 later
 
-                #COPY_REG M4, M1        ; M1 = M4
-                #MATH_RSH 3             ; M1 = M1 / 8
-                #COPY_REG M1, M2        ; M2 = M1
-                #MATH_LSH 2             ; M1 = M1 * 2
-                #MATH_ADD               ; M1 = M1 + M2
-                                        ; => M1 = (x/8)*4 + (x/8)
-                                        ;       = (x/8)*5
+                ; do the div 8 first
+                LSR
+                LSR
+                LSR
 
+                ; store in high byte to do the << 8
+                STA Y_COORD_H
+                STZ Y_COORD_L
 
-                LDA INCR
+                TAX ; save number
+                ASL
+                ASL
+                ASL
+                ASL
+                ASL
+                ASL
+
                 CLC
-                ADC M1_L
-                STA M1_L
-                BCC _skip1
-                INC M1_H
-_skip1          BRA _skip2
+                ADC Y_COORD_L
+                STA Y_COORD_L
 
+                TXA ; restore number
+                LSR
+                LSR
 
+                CLC
+                ADC Y_COORD_H
+                STA Y_COORD_H
 
-_discard        JMP _done
+                ; Y now is Y/8 * 256 + Y/8 * 64
 
-_skip2
-                LDA M1_L
+                TYA
                 AND #7
-                STA XBIT
-
-                #COPY_REG M1, M4
-                #LOAD_IMM 320, M2
-
-                LDA CROW
-                AND #7
-                STA YMOD
-
-                LDA CROW
-                LSR
-                LSR
-                LSR
-                STA M1_L
-                STZ M1_H
-
-                JSR MULTIPLICATION
-
-                #COPY_REG M3, M1
-                #COPY_REG M4, M2
-
-                LDA M2_L
+                CLC
+                ADC Y_COORD_L
+                STA Y_COORD_L
+_skip
+                ; Add (X / 8) * 8 = (X & $FFF8) to 16-bit Y_COORD pointer
+                LDA X_COORD_L
                 AND #%11111000
-                STA M2_L
-                JSR ADDITION
+                CLC
+                ADC Y_COORD_L
+                STA Y_COORD_L
+
+                LDA X_COORD_H
+                ADC Y_COORD_H           ; carry from low-byte add is intentional here
 
                 CLC                     ;
-                LDA YMOD                ;
-                ADC M1_L                ;
-                STA M1_L                ;
-                BCC _skip3              ;
-                INC M1_H                ;
-_skip3                                  ;
+                ADC #$A0                ; add $A000 display base
+                STA Y_COORD_H           ;
 
-                #LOAD_IMM $A000, M2
-                JSR ADDITION
-
-
-                LDX XBIT
-                LDA LUT.revpow_of_two,X
+                ; Bit inside the byte is (mapped X) % 8, MSB-first
+                LDA X_COORD_L
+                AND #7
+                TAX
+                LDA revpow_of_two,X
 
 
 
                 LDY STATIC
                 BEQ _white
-_black
-                ORA (M1)
-                STA (M1)
+_black          ORA (Y_COORD)
+                STA (Y_COORD)
                 BRA _done
-_white
-                EOR #$FF
-                AND (M1)
-                STA (M1)
+_white          EOR #$FF
+                AND (Y_COORD)
+                STA (Y_COORD)
 
 _done           JSR ISOMER.START_EXECUTION
                 #PHTMP 0
                 #FNRET
-; ;-------------- drawPixel
+;-------------- drawPixel
 
 
 
