@@ -772,12 +772,107 @@ _x_h_ok
 
 
 
-discard_pixel
-    ; start VM interpreter,
-    ; and return 0 (void)
-    JSR ISOMER.START_EXECUTION
-    #PHBYT 0
-    #FNRET
+
+
+; the final memory address of
+; a pixel is calculated using
+; the following formula:
+;
+;   0xA000 + (Y/8)*320 + Y%8 + (X*8)/8
+;
+; which translates into
+; following instructions:
+;
+;     0xA000
+;   + (Y>>3) << 8
+;   + (Y>>3) << 6
+;   + Y & 7
+;   + X << 3
+cody_draw_pixel
+
+    ; load Y_COORD, which at this point
+    ; is still <200
+    LDA Y_COORD_L
+
+    TAY ; we need one copy of Y for Y%8 later
+
+    ; do the div 8 first
+    LSR
+    LSR
+    LSR
+
+    ; store in high byte to do the << 8
+    STA Y_COORD_H
+    STZ Y_COORD_L
+
+    TAX ; save number
+    ASL
+    ASL
+    ASL
+    ASL
+    ASL
+    ASL
+
+    CLC
+    ADC Y_COORD_L
+    STA Y_COORD_L
+
+    TXA ; restore number
+    LSR
+    LSR
+
+    CLC
+    ADC Y_COORD_H
+    STA Y_COORD_H
+
+    ; Y now is Y/8 * 256 + Y/8 * 64
+
+    TYA
+    AND #7
+    CLC
+    ADC Y_COORD_L
+    STA Y_COORD_L
+_skip
+    ; Add (X / 8) * 8 = (X & $FFF8) to 16-bit Y_COORD pointer
+    LDA X_COORD_L
+    AND #%11111000
+    CLC
+    ADC Y_COORD_L
+    STA Y_COORD_L
+
+    LDA X_COORD_H
+    ADC Y_COORD_H           ; carry from low-byte add is intentional here
+
+    CLC                     ;
+    ADC #$A0                ; add $A000 display base
+    STA Y_COORD_H           ;
+
+    ; Bit inside the byte is (mapped X) % 8, MSB-first
+    LDA X_COORD_L
+    AND #7
+    TAX
+    LDA revpow_of_two,X
+
+
+
+    LDY STATIC
+    BEQ _white
+_black          ORA (Y_COORD)
+    STA (Y_COORD)
+    BRA _done
+_white          EOR #$FF
+    AND (Y_COORD)
+    STA (Y_COORD)
+_done
+    RTS
+
+
+
+
+
+
+
+
 
 vert_mask       .BYTE 0, 1, 255, 2
 revpow_of_two   .BYTE 128, 64, 32, 16, 8, 4, 2, 1
@@ -805,116 +900,26 @@ drawPixel
 
                 LDA X_COORD_H           ; check if pixel coordinates are
                 BIT #%11111110          ; within bounds, otherwise return
-                BNE discard_pixel       ;
+                BNE _done               ;
                 LDA Y_COORD_H           ;   X < 512
-                BNE discard_pixel       ;   Y < 256
+                BNE _done               ;   Y < 256
 
                 LDA Y_COORD_L
                 AND #3
                 TAX
                 LDA vert_mask,X
-                BMI discard_pixel
+                BMI _done
                 TAY
 
                 LDA X_COORD_L
                 AND #7
                 TAX
                 LDA pixelmask_inc,X     ; if pixelmask[X] < 0:
-                BMI discard_pixel       ; ignore pixel, done
+                BMI _done               ; ignore pixel, done
                 TAX
 
                 JSR map_screenspace
-
-
-
-                ; the final memory address of
-                ; a pixel is calculated using
-                ; the following formula:
-                ;
-                ;   0xA000 + (Y/8)*320 + Y%8 + (X*8)/8
-                ;
-                ; which translates into
-                ; following instructions:
-                ;
-                ;     0xA000
-                ;   + (Y>>3) << 8
-                ;   + (Y>>3) << 6
-                ;   + Y & 7
-                ;   + X << 3
-
-                ; load Y_COORD, which at this point
-                ; is still <200
-                LDA Y_COORD_L
-
-                TAY ; we need one copy of Y for Y%8 later
-
-                ; do the div 8 first
-                LSR
-                LSR
-                LSR
-
-                ; store in high byte to do the << 8
-                STA Y_COORD_H
-                STZ Y_COORD_L
-
-                TAX ; save number
-                ASL
-                ASL
-                ASL
-                ASL
-                ASL
-                ASL
-
-                CLC
-                ADC Y_COORD_L
-                STA Y_COORD_L
-
-                TXA ; restore number
-                LSR
-                LSR
-
-                CLC
-                ADC Y_COORD_H
-                STA Y_COORD_H
-
-                ; Y now is Y/8 * 256 + Y/8 * 64
-
-                TYA
-                AND #7
-                CLC
-                ADC Y_COORD_L
-                STA Y_COORD_L
-_skip
-                ; Add (X / 8) * 8 = (X & $FFF8) to 16-bit Y_COORD pointer
-                LDA X_COORD_L
-                AND #%11111000
-                CLC
-                ADC Y_COORD_L
-                STA Y_COORD_L
-
-                LDA X_COORD_H
-                ADC Y_COORD_H           ; carry from low-byte add is intentional here
-
-                CLC                     ;
-                ADC #$A0                ; add $A000 display base
-                STA Y_COORD_H           ;
-
-                ; Bit inside the byte is (mapped X) % 8, MSB-first
-                LDA X_COORD_L
-                AND #7
-                TAX
-                LDA revpow_of_two,X
-
-
-
-                LDY STATIC
-                BEQ _white
-_black          ORA (Y_COORD)
-                STA (Y_COORD)
-                BRA _done
-_white          EOR #$FF
-                AND (Y_COORD)
-                STA (Y_COORD)
+                JSR cody_draw_pixel
 
 _done           JSR ISOMER.START_EXECUTION
                 #PHTMP 0
