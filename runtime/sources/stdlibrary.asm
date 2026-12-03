@@ -728,7 +728,7 @@ _loop           LDA #0
 ; in the range (0..<512) and Y in the
 ; range (0..<256).
 ;
-map_screenspace
+map_screenspace_y
     LDA Y_COORD_L
     LSR
     LSR
@@ -743,6 +743,9 @@ map_screenspace
     CLC ; carry should never be set here
     ADC Y_COORD_L
     STA Y_COORD_L
+    RTS
+
+map_screenspace_x
 
     LDA X_COORD_H
     LSR
@@ -790,6 +793,10 @@ _x_h_ok
 ;   + X << 3
 cody_draw_pixel
 
+    PXL_PTR   = M4
+    PXL_PTR_L = M4_L
+    PXL_PTR_H = M4_H
+
     ; load Y_COORD, which at this point
     ; is still <200
     LDA Y_COORD_L
@@ -802,8 +809,8 @@ cody_draw_pixel
     LSR
 
     ; store in high byte to do the << 8
-    STA Y_COORD_H
-    STZ Y_COORD_L
+    STA PXL_PTR_H
+    STZ PXL_PTR_L
 
     TAX ; save number
     ASL
@@ -814,38 +821,38 @@ cody_draw_pixel
     ASL
 
     CLC
-    ADC Y_COORD_L
-    STA Y_COORD_L
+    ADC PXL_PTR_L
+    STA PXL_PTR_L
 
     TXA ; restore number
     LSR
     LSR
 
     CLC
-    ADC Y_COORD_H
-    STA Y_COORD_H
+    ADC PXL_PTR_H
+    STA PXL_PTR_H
 
     ; Y now is Y/8 * 256 + Y/8 * 64
 
     TYA
     AND #7
     CLC
-    ADC Y_COORD_L
-    STA Y_COORD_L
-_skip
-    ; Add (X / 8) * 8 = (X & $FFF8) to 16-bit Y_COORD pointer
+    ADC PXL_PTR_L
+    STA PXL_PTR_L
+
+    ; Add (X / 8) * 8 = (X & $FFF8) to 16-bit PXL_PTR pointer
     LDA X_COORD_L
     AND #%11111000
     CLC
-    ADC Y_COORD_L
-    STA Y_COORD_L
+    ADC PXL_PTR_L
+    STA PXL_PTR_L
 
     LDA X_COORD_H
-    ADC Y_COORD_H           ; carry from low-byte add is intentional here
+    ADC PXL_PTR_H           ; carry from low-byte add is intentional here
 
     CLC                     ;
     ADC #$A0                ; add $A000 display base
-    STA Y_COORD_H           ;
+    STA PXL_PTR_H           ;
 
     ; Bit inside the byte is (mapped X) % 8, MSB-first
     LDA X_COORD_L
@@ -853,17 +860,16 @@ _skip
     TAX
     LDA revpow_of_two,X
 
-
-
     LDY STATIC
     BEQ _white
-_black          ORA (Y_COORD)
-    STA (Y_COORD)
-    BRA _done
-_white          EOR #$FF
-    AND (Y_COORD)
-    STA (Y_COORD)
-_done
+_black
+    ORA (PXL_PTR)
+    STA (PXL_PTR)
+    RTS
+_white
+    EOR #$FF
+    AND (PXL_PTR)
+    STA (PXL_PTR)
     RTS
 
 
@@ -881,19 +887,19 @@ pixelmask_inc   .BYTE 0, 255, 1, 255, 2,  3, 255,   4
 
 ; MARK:         Screen.drawPixel
 ;-------------- (UInt16 x, UInt16 y)
-X_COORD         = M4
-X_COORD_L       = M4_L
-X_COORD_H       = M4_H
+X_COORD         = M1
+X_COORD_L       = M1_L
+X_COORD_H       = M1_H
 
-Y_COORD         = M1
-Y_COORD_L       = M1_L
-Y_COORD_H       = M1_H
+Y_COORD         = M2
+Y_COORD_L       = M2_L
+Y_COORD_H       = M2_H
 
 drawPixel
                 #PHARG 0                ; TODO: rethink ZP register
-                #PLLM4                  ;       mappings / overlap.
+                #PLLM1                  ;       mappings / overlap.
                 #PHARG 1                ;
-                #PLLM1                  ; TODO: dont use VM commands;
+                #PLLM2                  ; TODO: dont use VM commands;
                 #VMEXT                  ;       directly load coords
                                         ;       by inspecting ARG ptr.
                                         ;       every cycle matters!
@@ -918,7 +924,8 @@ drawPixel
                 BMI _done               ; ignore pixel, done
                 TAX
 
-                JSR map_screenspace
+                JSR map_screenspace_y
+                JSR map_screenspace_x
                 JSR cody_draw_pixel
 
 _done           JSR ISOMER.START_EXECUTION
@@ -928,52 +935,72 @@ _done           JSR ISOMER.START_EXECUTION
 
 
 
+
+
+vert_offset     .BYTE 0, 1, 1, 2
+horz_offset     .BYTE 0, 0, 1, 1, 2, 3, 3, 4
+
 ; MARK:         Screen.drawHorizontalLine
 ;-------------- (UInt16 x1, UInt16 y, UInt16 x2)
-x0_l            = ISOMER.TMP + 0
-x0_h            = ISOMER.TMP + 1
-x1_l            = ISOMER.TMP + 2
-x1_h            = ISOMER.TMP + 3
-
 drawHorizontalLine
-                #PHARG 0
-                #PLTMP 0
-                #PHARG 2
-                #PLTMP 1
-                #VMEXT
+    #PHARG 0
+    #PLLM4
+    #PHARG 1
+    #PLLM2
+    #PHARG 2
+    #PLLM3
+    #VMEXT
 
-                LDY #2
-                LDA (ISOMER.ARG),Y
-                INC A
-                INC A
-                AND #%00000011
-                BEQ _discard
-                INC x1_l
-                BNE _loop
-                INC x1_h
+    LDA M2_L
+    AND #3
+    TAX
+    LDA vert_offset,X
+    TAY
+    JSR map_screenspace_y
 
-_loop           LDA x0_l
-                CMP x1_l
-                BNE _continue
-                LDA x0_h
-                CMP x1_h
-                BNE _continue
+    LDA M3_H
+    STA M1_H
+    LDA M3_L
+    STA M1_L
+    AND #7
+    TAX
+    LDA horz_offset,X
+    TAX
+    JSR map_screenspace_x
 
-_discard        JSR ISOMER.START_EXECUTION
-                #PHARG 0
-                #FNRET
+    LDA M1_L
+    STA M3_L
+    LDA M1_H
+    STA M3_H
 
-_continue       JSR ISOMER.START_EXECUTION
-                #PHTMP 0
-                #PHARG 1
-                #FNCAL 2, drawPixel
-                #PLTMP 2
-                #VMEXT
+    LDA M4_H
+    STA M1_H
+    LDA M4_L
+    STA M1_L
+    AND #7
+    TAX
+    LDA horz_offset,X
+    TAX
+    JSR map_screenspace_x
 
-                INC x0_l
-                BNE _loop
-                INC x0_h
-                BRA _loop
+_loop
+    JSR cody_draw_pixel
+
+    INC M1_L
+    BNE _skip
+    INC M1_H
+_skip
+
+    LDA M1_H
+    CMP M3_H
+    BNE _loop
+    LDA M1_L
+    CMP M3_L
+    BLT _loop
+
+    JSR ISOMER.START_EXECUTION
+    #PHBYT 0
+    #FNRET
 ;-------------- drawHorizontalLine
 
 
