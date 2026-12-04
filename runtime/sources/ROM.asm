@@ -25,11 +25,11 @@ WAIT
                 #FNCAL 0, stdlib_Keyboard.keyPressed
                 #PLTMP 0
                 #PHTMP 0
-                #PHBYT 'q'
+                #PHBYT 'Q'
                 #WDEQU
                 #IGOTO EXIT
                 #PHTMP 0
-                #PHBYT 'a'
+                #PHBYT 'A'
                 #WDEQU
                 #IGOTO LOOP
                 #JGOTO WAIT
